@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>語音倒數作答計時</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 使用 Inter 字體 */
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+        /* 確保 Safari 上的按鈕樣式一致 */
+        button, input[type="number"] {
+            -webkit-appearance: none;
+            appearance: none;
+            -moz-appearance: textfield; /* 隱藏 Firefox 的數字按鈕 */
+            touch-action: manipulation; /* 優化觸控回應 */
+        }
+        /* 隱藏 Chrome, Safari, Edge 的數字按鈕 */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        
+        /* 增加一個微妙的動畫效果給計時器 */
+        @keyframes pulse-light {
+            0%, 100% {
+                color: #22d3ee; /* cyan-400 */
+                transform: scale(1);
+            }
+            50% {
+                color: #67e8f9; /* cyan-300 */
+                transform: scale(1.02);
+            }
+        }
+        .timer-display {
+            animation: pulse-light 2s ease-in-out infinite;
+        }
+        
+        /* 彈出視窗 (Modal) 的樣式 */
+        .modal-overlay {
+            transition: opacity 0.2s ease-in-out;
+        }
+        .modal-content {
+            transition: transform 0.2s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen flex items-center justify-center p-4 relative">
+
+    <div class="bg-gray-800 p-6 md:p-8 rounded-2xl shadow-2xl w-full max-w-md space-y-5">
+        
+        <h1 class="text-2xl md:text-3xl font-bold text-center text-cyan-400">語音倒數作答計時</h1>
+
+        <!-- 倒數秒數設定 -->
+        <div class="space-y-2">
+            <label for="timeInput" class="block text-sm font-medium text-gray-400">設定倒數秒數：</label>
+            <input type="number" id="timeInput" value="10" min="1" inputmode="numeric" class="w-full p-3 rounded-lg bg-gray-700 text-white border border-gray-600 focus:outline-none focus:ring-2 focus:ring-cyan-500 text-center text-lg font-medium">
+        </div>
+
+        <!-- 題目設定區域 -->
+        <div class="space-y-3">
+            <label for="questionInput" class="block text-sm font-medium text-gray-400">新增題目到題庫：</label>
+            <textarea id="questionInput" rows="3" class="w-full p-3 rounded-lg bg-gray-700 text-white border border-gray-600 focus:outline-none focus:ring-2 focus:ring-cyan-500 text-base" placeholder="請在此輸入您的題目..."></textarea>
+            
+            <!-- 範例文字區域 -->
+            <div class="bg-gray-700/50 p-3 rounded text-xs text-gray-400 space-y-1 border border-gray-600/50">
+                <p class="font-bold text-gray-300 mb-1">輸入範例 (一行一個題目)：</p>
+                <p>請說出三種水果</p>
+                <p>請說出三種富含鈣質的食物</p>
+                <p>請說出三首你最愛的歌曲</p>
+            </div>
+
+            <button id="addQuestionButton" class="w-full p-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold transition-all shadow-lg active:scale-95 transform">
+                新增題目
+            </button>
+            <div class="flex justify-between items-center">
+                <p id="questionCountDisplay" class="text-sm text-gray-400">題庫目前有 0 題</p>
+                <button id="manageBankButton" class="text-sm text-cyan-400 hover:text-cyan-300 font-medium disabled:opacity-50 disabled:cursor-not-allowed p-2">
+                    管理題庫
+                </button>
+            </div>
+        </div>
+        
+        <!-- 出題模式按鈕 (隨機 / 順序) -->
+        <div class="grid grid-cols-2 gap-3">
+            <button id="randomQuestionButton" class="p-3 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-semibold transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transform">
+                隨機出題
+            </button>
+            <button id="sequentialQuestionButton" class="p-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transform">
+                按順序出題
+            </button>
+        </div>
+
+        <!-- 題目顯示區域 -->
+        <div class="bg-gray-700 p-4 rounded-lg min-h-[6rem] flex items-center justify-center">
+            <h2 id="questionDisplay" class="text-xl font-medium text-gray-200 text-center leading-relaxed">請先新增題目</h2>
+        </div>
+
+        <!-- 計時器顯示 -->
+        <div class="text-center">
+            <div id="timerDisplay" class="text-8xl md:text-9xl font-extrabold text-cyan-400 timer-display">
+                10
+            </div>
+            <p id="messageDisplay" class="text-2xl md:text-3xl font-bold text-red-500 h-10 mt-2"></p>
+        </div>
+
+        <!-- 控制按鈕 -->
+        <div class="grid grid-cols-2 gap-4 pb-2">
+            <button id="nextButton" class="p-4 rounded-lg bg-green-600 hover:bg-green-700 text-white text-xl font-bold transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 transform">
+                下一題
+            </button>
+            <button id="successButton" class="p-4 rounded-lg bg-yellow-600 hover:bg-yellow-700 text-white text-xl font-bold transition-all shadow-lg active:scale-95 transform">
+                挑戰成功
+            </button>
+        </div>
+
+        <!-- 頁尾資訊 -->
+        <div class="mt-4 pt-4 border-t border-gray-700 text-center space-y-2 text-sm text-gray-400">
+            <p>
+                設計者：<a href="https://www.facebook.com/chungmenghsiu" target="_blank" class="text-cyan-400 hover:text-cyan-300 hover:underline">鍾孟修 職能治療師</a>
+            </p>
+            <p>
+                追蹤粉絲專頁：<a href="https://www.facebook.com/profile.php?id=100063748491881#" target="_blank" class="text-cyan-400 hover:text-cyan-300 hover:underline">鍾孟修Matt-職能治療師</a>
+            </p>
+            <p>
+                新書：<a href="https://www.books.com.tw/products/0011022363?sloc=main" target="_blank" class="text-cyan-400 hover:text-cyan-300 hover:underline">「讓你健康不失智的體智能」</a>
+            </p>
+        </div>
+
+    </div>
+
+    <!-- 題庫管理 Modal -->
+    <div id="questionModal" class="fixed inset-0 w-full h-full flex items-center justify-center bg-black bg-opacity-75 modal-overlay hidden z-50 p-4">
+        <div class="bg-gray-800 p-6 rounded-2xl shadow-2xl w-full max-w-lg max-h-[85vh] flex flex-col modal-content scale-95 opacity-0">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-bold text-cyan-400">管理題庫</h2>
+                <button id="closeModalButton" class="text-gray-400 hover:text-white text-3xl px-2">&times;</button>
+            </div>
+            <div id="questionListContainer" class="space-y-3 overflow-y-auto pr-2 flex-1">
+                <!-- 題目列表將動態生成於此 -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // 取得 DOM 元素
+            const timerDisplay = document.getElementById('timerDisplay');
+            const messageDisplay = document.getElementById('messageDisplay');
+            const nextButton = document.getElementById('nextButton');
+            const successButton = document.getElementById('successButton');
+            const timeInput = document.getElementById('timeInput');
+            const questionInput = document.getElementById('questionInput');
+            const addQuestionButton = document.getElementById('addQuestionButton');
+            const randomQuestionButton = document.getElementById('randomQuestionButton');
+            const sequentialQuestionButton = document.getElementById('sequentialQuestionButton');
+            const questionDisplay = document.getElementById('questionDisplay');
+            const questionCountDisplay = document.getElementById('questionCountDisplay');
+            const manageBankButton = document.getElementById('manageBankButton');
+            const questionModal = document.getElementById('questionModal');
+            const closeModalButton = document.getElementById('closeModalButton');
+            const questionListContainer = document.getElementById('questionListContainer');
+
+            // 音效 - 歡呼聲
+            const cheerAudio = new Audio('https://actions.google.com/sounds/v1/crowds/crowd_celebration.ogg');
+            cheerAudio.volume = 0.5;
+            
+            // 音訊是否已初始化 (用於 iOS/Android 解鎖自動播放)
+            let isAudioInitialized = false;
+            
+            // 螢幕喚醒鎖 (Wake Lock)
+            let wakeLock = null;
+
+            // 題庫與狀態
+            let questionBank = [];
+            let currentQuestionIndex = -1; 
+            
+            // 載入已儲存的題目
+            const savedQuestions = localStorage.getItem('voiceTimerQuestions');
+            if (savedQuestions) {
+                try {
+                    questionBank = JSON.parse(savedQuestions);
+                } catch (e) {
+                    console.error('無法載入儲存的題目:', e);
+                    questionBank = [];
+                }
+            }
+
+            // 預設時間
+            let defaultTime = parseInt(timeInput.value, 10) || 10;
+            let remainingTime = defaultTime;
+            let timerId = null;
+
+            // 檢查瀏覽器支援
+            if (!('speechSynthesis' in window)) {
+                console.error("抱歉，您的瀏覽器不支援語音合成功能。");
+                nextButton.disabled = true;
+                randomQuestionButton.disabled = true;
+                sequentialQuestionButton.disabled = true;
+                addQuestionButton.disabled = true;
+                questionDisplay.textContent = '瀏覽器不支援語音功能';
+            }
+
+            /**
+             * 手機瀏覽器音訊解鎖
+             * 在使用者第一次點擊任何按鈕時執行，確保後續聲音能播放
+             */
+            function initAudioContext() {
+                if (isAudioInitialized) return;
+                
+                // 1. 嘗試播放並立即暫停音效，讓瀏覽器知道使用者允許此音訊播放
+                cheerAudio.play().then(() => {
+                    cheerAudio.pause();
+                    cheerAudio.currentTime = 0;
+                }).catch(e => console.log("Audio warmup failed (normal if no user interaction yet):", e));
+
+                // 2. 嘗試觸發一個空的語音合成，解鎖語音引擎
+                if ('speechSynthesis' in window) {
+                    const emptyUtterance = new SpeechSynthesisUtterance('');
+                    speechSynthesis.speak(emptyUtterance);
+                }
+
+                // 3. 嘗試請求螢幕常亮 (Wake Lock)
+                requestWakeLock();
+
+                isAudioInitialized = true;
+            }
+
+            /**
+             * 請求螢幕常亮
+             */
+            async function requestWakeLock() {
+                try {
+                    if ('wakeLock' in navigator) {
+                        wakeLock = await navigator.wakeLock.request('screen');
+                        console.log('Wake Lock active');
+                        wakeLock.addEventListener('release', () => {
+                            console.log('Wake Lock released');
+                        });
+                    }
+                } catch (err) {
+                    console.log(`${err.name}, ${err.message}`);
+                }
+            }
+
+            // 重新獲得焦點時重新請求 Wake Lock
+            document.addEventListener('visibilitychange', async () => {
+                if (wakeLock !== null && document.visibilityState === 'visible') {
+                    await requestWakeLock();
+                }
+            });
+
+            /**
+             * 儲存題目到 LocalStorage
+             */
+            function saveQuestionsToStorage() {
+                localStorage.setItem('voiceTimerQuestions', JSON.stringify(questionBank));
+            }
+
+            /**
+             * 語音朗讀功能
+             */
+            function speak(text, callback) {
+                if (!('speechSynthesis' in window)) return;
+                
+                // 確保之前的話被打斷
+                speechSynthesis.cancel();
+                
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'zh-TW';
+                utterance.rate = 1.0;
+                utterance.pitch = 1.0;
+                
+                // 某些行動裝置在長句時可能會中斷，這裡做基本處理
+                utterance.onend = () => {
+                    if (callback) callback();
+                };
+                
+                utterance.onerror = (e) => {
+                    console.error('Speech synthesis error:', e);
+                    if (callback) callback(); // 即使出錯也繼續流程
+                };
+
+                speechSynthesis.speak(utterance);
+            }
+
+            function updateTimerDisplay() {
+                timerDisplay.textContent = remainingTime;
+            }
+
+            /**
+             * 開始倒數
+             */
+            function startSequence() {
+                initAudioContext(); // 確保音訊已初始化
+                resetTimerState(false); 
+
+                nextButton.disabled = true;
+                randomQuestionButton.disabled = true;
+                sequentialQuestionButton.disabled = true;
+                successButton.disabled = false;
+                
+                messageDisplay.textContent = ''; 
+                messageDisplay.className = "text-2xl md:text-3xl font-bold text-red-500 h-10 mt-2";
+                
+                const questionText = questionDisplay.textContent;
+
+                if (!questionText || questionText.includes("請先新增題目") || questionBank.length === 0) {
+                    speak("請先出題", () => {
+                        enableButtons();
+                    });
+                    return;
+                }
+
+                speak(questionText, () => {
+                    defaultTime = parseInt(timeInput.value, 10) || 10;
+                    remainingTime = defaultTime; 
+                    
+                    speak(remainingTime.toString());
+                    updateTimerDisplay();
+
+                    timerId = setInterval(() => {
+                        remainingTime--;
+                        updateTimerDisplay();
+
+                        if (remainingTime > 0) {
+                            speak(remainingTime.toString());
+                        } else {
+                            clearInterval(timerId);
+                            timerId = null;
+                            messageDisplay.textContent = '時間到！';
+                            speak('時間到');
+                            
+                            remainingTime = defaultTime; 
+                            setTimeout(() => {
+                               updateTimerDisplay(); 
+                               enableButtons();
+                            }, 1000);
+                        }
+                    }, 1000);
+                });
+            }
+
+            /**
+             * 挑戰成功
+             */
+            function handleSuccess() {
+                initAudioContext(); // 確保音訊已初始化
+
+                if (timerId) {
+                    clearInterval(timerId);
+                    timerId = null;
+                }
+                speechSynthesis.cancel();
+                
+                // 播放歡呼音效
+                cheerAudio.currentTime = 0;
+                cheerAudio.play().catch(e => console.log("Audio play failed:", e));
+
+                // 播放語音 "恭喜挑戰成功"
+                // 稍微延遲一點讓歡呼聲先出來
+                setTimeout(() => {
+                    speak("恭喜挑戰成功");
+                }, 500);
+
+                messageDisplay.textContent = '挑戰成功！';
+                messageDisplay.className = "text-2xl md:text-3xl font-bold text-yellow-400 h-10 mt-2";
+                
+                enableButtons();
+                
+                setTimeout(() => {
+                     defaultTime = parseInt(timeInput.value, 10) || 10;
+                     remainingTime = defaultTime;
+                     updateTimerDisplay();
+                }, 3500); // 延遲長一點以顯示成功訊息
+            }
+
+            function resetTimerState(clearQuestion = true) {
+                clearInterval(timerId);
+                timerId = null;
+                speechSynthesis.cancel();
+                cheerAudio.pause();
+                cheerAudio.currentTime = 0;
+
+                defaultTime = parseInt(timeInput.value, 10) || 10;
+                if (defaultTime < 1) {
+                    defaultTime = 1;
+                    timeInput.value = 1;
+                }
+                
+                remainingTime = defaultTime;
+                updateTimerDisplay();
+                messageDisplay.textContent = '';
+                
+                enableButtons();
+
+                if (clearQuestion) {
+                    if (questionBank.length === 0) {
+                         questionDisplay.textContent = '請先新增題目';
+                    }
+                }
+            }
+
+            function enableButtons() {
+                const hasQuestions = questionBank.length > 0;
+                nextButton.disabled = !hasQuestions;
+                randomQuestionButton.disabled = !hasQuestions;
+                sequentialQuestionButton.disabled = !hasQuestions;
+            }
+
+            function addQuestion() {
+                initAudioContext(); // 使用者有互動，趁機初始化音訊
+                
+                const questionsText = questionInput.value.trim();
+                if (questionsText) {
+                    const newQuestions = questionsText
+                        .split('\n')
+                        .map(q => q.trim())
+                        .filter(q => q.length > 0);
+                    
+                    if (newQuestions.length > 0) {
+                        questionBank.push(...newQuestions);
+                        questionInput.value = '';
+                        saveQuestionsToStorage();
+                        updateQuestionCount();
+                        if (currentQuestionIndex === -1) currentQuestionIndex = -1;
+                    }
+                }
+            }
+
+            function updateQuestionCount() {
+                const count = questionBank.length;
+                questionCountDisplay.textContent = `題庫目前有 ${count} 題`;
+                enableButtons();
+                manageBankButton.disabled = count === 0;
+            }
+
+            function triggerRandomQuestion() {
+                initAudioContext();
+                if (questionBank.length === 0) return;
+                const randomIndex = Math.floor(Math.random() * questionBank.length);
+                currentQuestionIndex = randomIndex; 
+                questionDisplay.textContent = questionBank[randomIndex];
+                startSequence();
+            }
+
+            function triggerNextQuestion() {
+                initAudioContext();
+                if (questionBank.length === 0) return;
+                currentQuestionIndex = (currentQuestionIndex + 1) % questionBank.length;
+                questionDisplay.textContent = questionBank[currentQuestionIndex];
+                startSequence();
+            }
+
+            // --- Modal 相關 ---
+            function openModal() {
+                renderQuestionList();
+                questionModal.classList.remove('hidden');
+                setTimeout(() => {
+                    questionModal.classList.remove('opacity-0');
+                    questionModal.querySelector('.modal-content').classList.remove('scale-95', 'opacity-0');
+                }, 10);
+            }
+
+            function closeModal() {
+                questionModal.classList.add('opacity-0');
+                questionModal.querySelector('.modal-content').classList.add('scale-95', 'opacity-0');
+                setTimeout(() => {
+                    questionModal.classList.add('hidden');
+                }, 200);
+                updateQuestionCount();
+            }
+
+            function renderQuestionList() {
+                questionListContainer.innerHTML = '';
+                if (questionBank.length === 0) {
+                    questionListContainer.innerHTML = '<p class="text-gray-400 text-center">題庫是空的。</p>';
+                    return;
+                }
+                
+                questionBank.forEach((question, index) => {
+                    const itemDiv = document.createElement('div');
+                    itemDiv.className = 'flex items-center space-x-2 bg-gray-700 p-2 rounded-lg';
+                    
+                    const input = document.createElement('input');
+                    input.type = 'text';
+                    input.value = question;
+                    input.dataset.index = index;
+                    input.className = 'flex-1 p-2 rounded bg-gray-600 text-white border border-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 text-sm md:text-base';
+                    input.addEventListener('change', handleEditQuestion);
+                    
+                    const deleteButton = document.createElement('button');
+                    deleteButton.textContent = '刪除';
+                    deleteButton.dataset.index = index;
+                    deleteButton.className = 'px-3 py-2 rounded bg-red-600 hover:bg-red-700 text-white font-semibold text-sm whitespace-nowrap';
+                    deleteButton.addEventListener('click', handleDeleteQuestion);
+                    
+                    itemDiv.appendChild(input);
+                    itemDiv.appendChild(deleteButton);
+                    questionListContainer.appendChild(itemDiv);
+                });
+            }
+
+            function handleEditQuestion(event) {
+                const index = parseInt(event.target.dataset.index, 10);
+                const newText = event.target.value.trim();
+                if (newText) {
+                    questionBank[index] = newText;
+                } else {
+                    questionBank.splice(index, 1);
+                }
+                saveQuestionsToStorage(); 
+                renderQuestionList();
+                updateQuestionCount();
+            }
+
+            function handleDeleteQuestion(event) {
+                const index = parseInt(event.target.dataset.index, 10);
+                questionBank.splice(index, 1);
+                if (index < currentQuestionIndex) {
+                    currentQuestionIndex--;
+                } else if (index === currentQuestionIndex) {
+                    currentQuestionIndex = -1; 
+                }
+                saveQuestionsToStorage();
+                renderQuestionList();
+                updateQuestionCount();
+            }
+
+            // 綁定事件
+            timeInput.addEventListener('change', () => resetTimerState(false));
+            addQuestionButton.addEventListener('click', addQuestion);
+            randomQuestionButton.addEventListener('click', triggerRandomQuestion);
+            sequentialQuestionButton.addEventListener('click', triggerNextQuestion);
+            nextButton.addEventListener('click', triggerNextQuestion);
+            
+            successButton.addEventListener('click', handleSuccess);
+            
+            manageBankButton.addEventListener('click', openModal);
+            closeModalButton.addEventListener('click', closeModal);
+            questionModal.addEventListener('click', (event) => {
+                if (event.target === questionModal) closeModal();
+            });
+
+            // 頁面載入時嘗試初始化（有些瀏覽器允許）
+            // 也在第一次點擊 document 時初始化，作為備案
+            document.body.addEventListener('click', initAudioContext, { once: true });
+            document.body.addEventListener('touchstart', initAudioContext, { once: true });
+
+            // 初始載入更新
+            updateTimerDisplay();
+            updateQuestionCount();
+        });
+    </script>
+
+</body>
+</html>
